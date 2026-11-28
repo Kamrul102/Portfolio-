@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin Studio</title>
+<style>
+:root{--bg:#0d0f14;--card:#161a22;--line:#262c38;--tx:#e8eaf0;--mu:#8b93a7;--ac:#E86F2C}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,sans-serif}
+a{color:var(--ac);text-decoration:none}.hide{display:none!important}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:17px;margin:0}main{max-width:960px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+input,textarea{width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#0b0d12;color:var(--tx);font:inherit}
+textarea{resize:vertical}label{display:block;font-size:12px;color:var(--mu);margin:0 0 4px}
+button{cursor:pointer;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--tx);font:600 12px system-ui}
+button:hover{border-color:var(--ac)}.pri{background:var(--ac);border-color:var(--ac);color:#fff;padding:10px 20px}
+#tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}#tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.full{grid-column:1/-1}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stats b{display:block;font-size:24px}.stats span{color:var(--mu);font-size:12px}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0}.bar i{display:block;height:8px;background:var(--ac);border-radius:4px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mu);background:#11141b}.mu{color:var(--mu)}#save{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 0;background:var(--bg)}
+#msg{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ac);color:#fff;padding:9px 16px;border-radius:10px;font-weight:600;opacity:0;transition:.25s;pointer-events:none}#msg.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>Admin Studio</h1><div style="display:flex;gap:8px"><a href="index.html" target="_blank"><button>View site</button></a><button id="rsetup" class="hide">Change Firebase config</button><button id="out" class="hide">Sign out</button></div></header>
+<main>
+  <div id="setup" class="card hide" style="max-width:640px;margin:30px auto">
+    <h3 style="margin-top:0">Admin setup (ek bar-i)</h3>
+    <ol class="mu" style="padding-left:18px"><li>console.firebase.google.com-e project banao, Web app add koro.</li><li>Authentication &rarr; Email/Password on koro, nijer user banao.</li><li>Firestore Database create koro.</li><li>Project settings &rarr; Your apps theke <code>firebaseConfig</code> copy kore niche paste koro.</li></ol>
+    <textarea id="cfgin" rows="8" placeholder='const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };'></textarea>
+    <p id="cfgerr" class="hide" style="color:#f87171"></p>
+    <button id="cfgsave" class="pri" style="margin-top:10px">Start admin</button>
+  </div>
+  <div id="login" class="card hide" style="max-width:380px;margin:40px auto">
+    <h3 style="margin-top:0">Owner sign in</h3>
+    <div style="display:grid;gap:10px"><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><p id="err" class="hide" style="color:#f87171;margin:0"></p><button id="in" class="pri">Sign in</button></div>
+  </div>
+  <div id="app" class="hide">
+    <div id="finish" class="card hide" style="margin-bottom:14px"><h3 style="margin-top:0">Setup shesh koro</h3>
+      <p class="mu">1) Eta <b>config.js</b> file-e boshao ar repo-te commit koro. Tahole public site-e visitor log ar live content cholbe.</p>
+      <textarea id="cfgjs" rows="6" readonly></textarea><p><button data-copy="cfgjs">Copy</button></p>
+      <p class="mu">2) Firebase Console &rarr; Firestore &rarr; Rules-e eta paste kore Publish koro (tomar UID boshano ache).</p>
+      <textarea id="rules" rows="14" readonly></textarea><p><button data-copy="rules">Copy</button></p></div>
+    <div id="tabs"></div><div id="panes"></div>
+    <div id="save"><div style="display:flex;gap:8px"><button id="exp">Export JSON</button><button id="rst">Reset to defaults</button></div><button id="sv" class="pri">Save changes</button></div>
+  </div>
+</main>
+<div id="msg"></div>
+<script src="config.js"></script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {getFirestore,doc,getDoc,setDoc,collection,getDocs,query,orderBy,limit} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+// Firebase config: from config.js, or (first run) pasted into the setup screen and kept in this browser.
+const SC=window.SITE_CONFIG||{},FILE_OK=!!(SC.firebase&&SC.firebase.apiKey);
+let FBC=FILE_OK?SC.firebase:null;
+if(!FBC){try{FBC=JSON.parse(localStorage.getItem('adminFb')||'null')}catch(e){}}
+const OWNER=SC.ownerUid||'';
+
+const $=id=>document.getElementById(id);
+const toast=m=>{const e=$('msg');e.textContent=m;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)};
+const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
+const put=(o,p,v)=>{const k=p.split('.'),l=k.pop();k.reduce((a,x)=>{if(!a[x]||typeof a[x]!=='object')a[x]={};return a[x]},o)[l]=v};
+const isObjArr=a=>Array.isArray(a)&&a.length&&typeof a[0]==='object';
+const merge=(a,b)=>{if(b==null)return a;if(isObjArr(a))return a.map((x,i)=>merge(x,b[i]));if(Array.isArray(a))return Array.isArray(b)?b:a;
+  if(a&&typeof a==='object')return Object.fromEntries(Object.entries(a).map(([k,v])=>[k,merge(v,b[k])]));return b};
+const h=(t,props,...kids)=>{const e=document.createElement(t);Object.assign(e,props||{});e.append(...kids);return e};
+
+// Default content is read from the live index.html, so the editor always starts from what the site shows.
+async function baseData(){
+  const html=await (await fetch('index.html',{cache:'no-store'})).text();
+  const d=new DOMParser().parseFromString(html,'text/html'),tx=id=>(d.getElementById(id)?.textContent||'').trim();
+  const cfgSrc=(html.match(/<script type="module">\s*import[\s\S]*?<\/script>/)?.[0]||'');
+  const c=k=>(cfgSrc.match(new RegExp('\\b'+k+":\\s*'([^']*)'"))||[])[1]||'';
+  return {name:tx('heroName'),subtitle:tx('heroSubtitle'),location:tx('heroLocation'),bio:tx('aboutBioText'),photo:'',
+    email:c('email'),github:c('github'),linkedin:c('linkedin'),facebook:c('facebook'),instagram:c('instagram'),x:c('x'),whatsapp:c('whatsapp'),youtube:c('youtube'),
+    stats:[1,2,3].map(i=>({num:tx('stat'+i+'Num'),unit:tx('stat'+i+'Unit'),label:tx('stat'+i+'Label')})),
+    skills:[...Array(9).keys()].map(i=>tx('skill'+i+'Name')),
+    projects:[0,1,2,3].map(i=>({tag:tx('proj'+i+'Tag'),title:tx('proj'+i+'Title'),desc:tx('proj'+i+'Desc'),tech:[...(d.getElementById('proj'+i+'Tech')?.children||[])].map(x=>x.textContent.trim())})),
+    edu:{degree:tx('eduDegreeTitle'),inst:tx('eduInstitution'),years:tx('eduYears'),coursework:tx('eduCoursework'),hscDegree:tx('hscDegreeTitle'),hscInst:tx('hscInstitution'),hscCoursework:tx('hscCoursework')},
+    res:{title:tx('researchTitle'),year:tx('researchYear'),summary:tx('researchSummary')}};
+}
+
+const TABS=[
+ ['Visitors',null],
+ ['Profile',[['name','Full name'],['subtitle','Role title'],['location','Location'],['bio','Bio','area'],['email','Email'],['github','GitHub URL'],['linkedin','LinkedIn URL'],['facebook','Facebook URL'],['instagram','Instagram URL'],['x','X (Twitter) URL'],['whatsapp','WhatsApp link (https://wa.me/number)'],['youtube','YouTube URL']]],
+ ['Stats',[0,1,2].flatMap(i=>[['stats.'+i+'.num','Stat '+(i+1)+' value'],['stats.'+i+'.unit','Stat '+(i+1)+' unit'],['stats.'+i+'.label','Stat '+(i+1)+' label']])],
+ ['Skills',[...Array(9).keys()].map(i=>['skills.'+i,'Skill '+(i+1)])],
+ ['Projects',[0,1,2,3].flatMap(i=>[['projects.'+i+'.title','Project '+(i+1)+' title'],['projects.'+i+'.tag','Project '+(i+1)+' tag'],['projects.'+i+'.desc','Project '+(i+1)+' description','area'],['projects.'+i+'.tech','Project '+(i+1)+' tech (comma separated)','list']])],
+ ['Education & Research',[['edu.degree','Degree'],['edu.inst','Institution'],['edu.years','Years'],['edu.coursework','Coursework','area'],['edu.hscDegree','HSC title'],['edu.hscInst','HSC institution'],['edu.hscCoursework','HSC subjects','area'],['res.title','Research title','area'],['res.year','Research status / year'],['res.summary','Research summary','area']]]
+];
+
+const copyBtns=()=>document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=$(b.dataset.copy);t.select();navigator.clipboard.writeText(t.value).then(()=>toast('Copied'),()=>document.execCommand('copy'))});
+if(!FBC){$('setup').classList.remove('hide');
+  $('cfgsave').onclick=()=>{const t=$('cfgin').value,g=k=>(t.match(new RegExp('\\b'+k+'\\s*[:=]\\s*["\']([^"\']+)["\']'))||[])[1],f={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),appId:g('appId')};
+    if(!f.apiKey||!f.projectId){$('cfgerr').textContent='apiKey ar projectId dorkar. Pura firebaseConfig paste koro.';$('cfgerr').classList.remove('hide');return}
+    f.authDomain=f.authDomain||f.projectId+'.firebaseapp.com';f.appId=f.appId||'';
+    try{localStorage.setItem('adminFb',JSON.stringify(f))}catch(e){console.error(e)}location.reload()}}
+else{
+  const app=initializeApp(FBC),auth=getAuth(app),db=getFirestore(app);
+  let BASE,DATA,built=false,visits=[];
+
+  const fill=()=>document.querySelectorAll('[data-p]').forEach(el=>{const v=get(DATA,el.dataset.p);el.value=Array.isArray(v)?v.join(', '):(v||'')});
+  const collect=()=>{const d=JSON.parse(JSON.stringify(DATA));
+    document.querySelectorAll('[data-p]').forEach(el=>{
+      if(el.dataset.k==='list')put(d,el.dataset.p,el.value.split(',').map(x=>x.trim()).filter(Boolean));
+      else put(d,el.dataset.p,el.value.trim());
+    });
+    if(!d.name)d.name=BASE.name;return d};
+  const compress=(file,max=480)=>new Promise((res,rej)=>{const img=new Image();
+    img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.82))};img.onerror=rej;img.src=URL.createObjectURL(file)});
+
+  const flag=cc=>cc&&cc.length===2?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>127397+c.charCodeAt())):'🌐';
+  const place=r=>[r.city,r.region,r.country].filter(Boolean).join(', ')||'Unknown';
+
+  function renderVisits(){
+    const q=($('vq')?.value||'').toLowerCase(),rows=visits.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
+    const day=new Date();day.setHours(0,0,0,0);
+    const cnt=(f)=>{const m={};visits.forEach(r=>{const k=f(r);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+    const top=cnt(r=>r.country?flag(r.cc)+' '+r.country:''),max=top[0]?top[0][1]:1;
+    $('vstats').replaceChildren(
+      ...[['Loaded visits',visits.length],['Today',visits.filter(r=>r.t>=day).length],['Unique IPs',new Set(visits.map(r=>r.ip).filter(Boolean)).size],['Countries',top.length]]
+        .map(([l,n])=>h('div',{className:'card'},h('b',{textContent:n}),h('span',{textContent:l}))));
+    $('vtop').replaceChildren(h('div',{className:'mu',textContent:'Top countries'}),...top.slice(0,6).map(([k,n])=>h('div',{className:'bar'},h('span',{textContent:k,style:'width:150px'}),h('i',{style:'width:'+Math.max(4,n/max*180)+'px'}),h('span',{className:'mu',textContent:n}))));
+    $('vbody').replaceChildren(...rows.map(r=>{
+      const tr=h('tr');
+      const loc=h('td',{},flag(r.cc)+' '+place(r));
+      if(typeof r.lat==='number'&&typeof r.lon==='number')loc.append(' ',h('a',{href:'https://www.google.com/maps?q='+r.lat+','+r.lon,target:'_blank',rel:'noopener',textContent:'map'}));
+      tr.append(h('td',{textContent:r.t.toLocaleString()}),loc,h('td',{textContent:r.ip||'-'}),h('td',{textContent:[r.dev,r.br,r.os].filter(Boolean).join(' · ')}),
+        h('td',{className:'mu',textContent:r.isp||r.tz||'-'}),h('td',{className:'mu',textContent:r.ref?r.ref.replace(/^https?:\/\//,'').slice(0,40):'direct'}));
+      return tr}));
+  }
+  async function loadVisits(){
+    $('vnote').textContent='Loading...';
+    try{const snap=await getDocs(query(collection(db,'visits'),orderBy('t','desc'),limit(500)));
+      visits=snap.docs.map(d=>{const r=d.data();r.t=new Date(r.t);return r});
+      $('vnote').textContent='Latest '+visits.length+' visits (location = approximate, from IP).';renderVisits()}
+    catch(e){console.error(e);$('vnote').textContent='Could not load visits. Check Firestore rules and ownerUid.'}
+  }
+
+  function build(){
+    const tabs=$('tabs'),panes=$('panes'),els=[];
+    TABS.forEach(([name,fields],ti)=>{
+      const b=h('button',{textContent:name}),p=h('div',{className:'card grid'});els.push([b,p]);
+      if(!fields){
+        p.className='card';p.innerHTML='<div style="display:flex;gap:8px;margin-bottom:12px"><input id="vq" placeholder="Search city, country, IP, device..."><button id="vr">Refresh</button></div><p id="vnote" class="mu"></p><div id="vstats" class="stats"></div><div id="vtop" style="margin-bottom:14px"></div><div class="scroll"><table><thead><tr><th>Time</th><th>Location</th><th>IP</th><th>Device</th><th>ISP / Timezone</th><th>Came from</th></tr></thead><tbody id="vbody"></tbody></table></div>';
+      }else{
+        if(name==='Profile')p.append(h('div',{className:'full',style:'display:flex;align-items:center;gap:14px'},
+          h('img',{id:'ph',alt:'',style:'width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ac)'}),
+          h('label',{style:'margin:0;cursor:pointer'},h('span',{className:'pri',style:'padding:8px 14px;border-radius:9px;display:inline-block;color:#fff;font-weight:600',textContent:'Upload profile photo'}),h('input',{id:'phin',type:'file',accept:'image/*',className:'hide'}))));
+        fields.forEach(([path,label,kind])=>{
+          const w=h('div',{className:kind==='area'?'full':''}),f=h(kind==='area'?'textarea':'input');f.dataset.p=path;if(kind==='area')f.rows=3;if(kind==='list')f.dataset.k='list';
+          w.append(h('label',{textContent:label}),f);p.append(w)});
+      }
+      b.onclick=()=>{els.forEach(([x,y])=>{const on=x===b;y.classList.toggle('hide',!on);x.classList.toggle('on',on)});$('save').classList.toggle('hide',!fields);if(!fields){$('vr').onclick=loadVisits;$('vq').oninput=renderVisits;loadVisits()}};
+      tabs.append(b);panes.append(p)});
+    els[0][0].click();
+    $('phin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{DATA.photo=await compress(f);$('ph').src=DATA.photo;toast('Photo ready. Save changes press koro.')}catch(x){console.error(x);toast('Image porte parlam na.')}};
+    built=true;
+  }
+
+  $('in').onclick=async()=>{$('err').classList.add('hide');
+    try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value);$('pw').value=''}
+    catch(e){console.error(e);$('err').textContent='Sign-in failed. Email/password check koro.';$('err').classList.remove('hide')}};
+  $('out').onclick=()=>signOut(auth);
+  $('sv').onclick=async()=>{const d=collect(),json=JSON.stringify(d);
+    if(json.length>900000)return toast('Data onek boro. Choto photo dao.');
+    try{await setDoc(doc(db,'site','portfolio'),{json,updatedAt:Date.now()});DATA=d;toast('Saved. Site-e live hoye geche.')}
+    catch(e){console.error(e);toast('Save failed. Firebase limits or connection check koro.')}};
+  $('rst').onclick=async()=>{if(!confirm('Sob kichu default-e fire jabe. Sure?'))return;
+    try{await setDoc(doc(db,'site','portfolio'),{json:'{}',updatedAt:Date.now()});DATA=BASE;fill();$('ph').src='';toast('Reset hoyeche.')}catch(e){console.error(e);toast('Reset failed.')}};
+  $('exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(collect(),null,2)],{type:'application/json'})),download:'portfolio-backup.json'});a.click();URL.revokeObjectURL(a.href)};
+
+  onAuthStateChanged(auth,async u=>{
+    const ok=u&&(!OWNER||u.uid===OWNER);
+    if(u&&!ok){await signOut(auth);$('err').textContent='Ei account allowed na.';$('err').classList.remove('hide')}
+    $('login').classList.toggle('hide',!!ok);$('app').classList.toggle('hide',!ok);$('out').classList.toggle('hide',!ok);
+    if(!ok)return;
+    if(!FILE_OK){$('rsetup').classList.remove('hide');$('rsetup').onclick=()=>{localStorage.removeItem('adminFb');location.reload()}}
+    if(!FILE_OK||!OWNER){
+      $('cfgjs').value="window.SITE_CONFIG = {\n  firebase: "+JSON.stringify(FBC)+",\n  ownerUid: '"+u.uid+"'\n};\n";
+      $('rules').value="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /site/{id} {\n      allow read: if true;\n      allow write: if request.auth != null && request.auth.uid == '"+u.uid+"';\n    }\n    match /visits/{id} {\n      allow create: if true;\n      allow read: if request.auth != null && request.auth.uid == '"+u.uid+"';\n    }\n  }\n}\n";
+      $('finish').classList.remove('hide');copyBtns()}
+    if(!built){
+      try{BASE=await baseData();let remote={};
+        try{const s=await getDoc(doc(db,'site','portfolio'));if(s.exists())remote=JSON.parse(s.data().json||'{}')}catch(e){console.error(e)}
+        DATA=merge(BASE,remote);build();fill();$('ph').src=DATA.photo||''}
+      catch(e){console.error(e);toast('Load failed. Site host kora ache to?')}
+    }
+  });
+}
+</script>
+</body>
+</html>
