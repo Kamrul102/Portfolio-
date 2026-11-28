@@ -62,7 +62,7 @@ import {getFirestore,doc,getDoc,setDoc,collection,getDocs,query,orderBy,limit} f
 const SC=window.SITE_CONFIG||{},FILE_OK=!!(SC.firebase&&SC.firebase.apiKey);
 let FBC=FILE_OK?SC.firebase:null;
 if(!FBC){try{FBC=JSON.parse(localStorage.getItem('adminFb')||'null')}catch(e){}}
-const OWNER=SC.ownerUid||'';
+const OWNER=SC.ownerUid||'',OWNER_EMAIL=(SC.ownerEmail||'').trim().toLowerCase();
 
 const $=id=>document.getElementById(id);
 const toast=m=>{const e=$('msg');e.textContent=m;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)};
@@ -177,14 +177,14 @@ else{
   $('exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(collect(),null,2)],{type:'application/json'})),download:'portfolio-backup.json'});a.click();URL.revokeObjectURL(a.href)};
 
   onAuthStateChanged(auth,async u=>{
-    const ok=u&&(!OWNER||u.uid===OWNER);
+    const ok=u&&(OWNER_EMAIL?(u.email||'').toLowerCase()===OWNER_EMAIL:(!OWNER||u.uid===OWNER));
     if(u&&!ok){await signOut(auth);$('err').textContent='Ei account allowed na.';$('err').classList.remove('hide')}
     $('login').classList.toggle('hide',!!ok);$('app').classList.toggle('hide',!ok);$('out').classList.toggle('hide',!ok);
     if(!ok)return;
     if(!FILE_OK){$('rsetup').classList.remove('hide');$('rsetup').onclick=()=>{localStorage.removeItem('adminFb');location.reload()}}
-    if(!FILE_OK||!OWNER){
-      $('cfgjs').value="window.SITE_CONFIG = {\n  firebase: "+JSON.stringify(FBC)+",\n  ownerUid: '"+u.uid+"'\n};\n";
-      $('rules').value="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /site/{id} {\n      allow read: if true;\n      allow write: if request.auth != null && request.auth.uid == '"+u.uid+"';\n    }\n    match /visits/{id} {\n      allow create: if true;\n      allow read: if request.auth != null && request.auth.uid == '"+u.uid+"';\n    }\n  }\n}\n";
+    if(!FILE_OK||!(OWNER||OWNER_EMAIL)){
+      $('cfgjs').value="window.SITE_CONFIG = {\n  firebase: "+JSON.stringify(FBC)+",\n  ownerEmail: '"+u.email+"'\n};\n";
+      $('rules').value="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /site/{id} {\n      allow read: if true;\n      allow write: if request.auth != null && request.auth.token.email == '"+u.email+"' && request.auth.token.email_verified == true;\n    }\n    match /visits/{id} {\n      allow create: if true;\n      allow read: if request.auth != null && request.auth.token.email == '"+u.email+"' && request.auth.token.email_verified == true;\n    }\n  }\n}\n";
       $('finish').classList.remove('hide');copyBtns()}
     if(!built){
       try{BASE=await baseData();let remote={};

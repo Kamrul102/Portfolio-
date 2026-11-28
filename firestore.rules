@@ -3,11 +3,11 @@ service cloud.firestore {
   match /databases/{db}/documents {
     match /site/{id} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == 'OWNER_UID_HERE';
+      allow write: if request.auth != null && request.auth.token.email == 'kamrul.hassan0244@gmail.com' && request.auth.token.email_verified == true;
     }
     match /visits/{id} {
       allow create: if true;
-      allow read: if request.auth != null && request.auth.uid == 'OWNER_UID_HERE';
+      allow read: if request.auth != null && request.auth.token.email == 'kamrul.hassan0244@gmail.com' && request.auth.token.email_verified == true;
     }
   }
 }
