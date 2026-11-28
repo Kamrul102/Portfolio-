@@ -39,7 +39,7 @@ th{color:var(--mu);background:#11141b}.mu{color:var(--mu)}#save{position:sticky;
   </div>
   <div id="login" class="card hide" style="max-width:380px;margin:40px auto">
     <h3 style="margin-top:0">Owner sign in</h3>
-    <div style="display:grid;gap:10px"><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><p id="err" class="hide" style="color:#f87171;margin:0"></p><button id="in" class="pri">Sign in</button></div>
+    <div style="display:grid;gap:10px"><p id="err" class="hide" style="color:#f87171;margin:0"></p><button id="in" class="pri">Sign in with Google</button></div>
   </div>
   <div id="app" class="hide">
     <div id="finish" class="card hide" style="margin-bottom:14px"><h3 style="margin-top:0">Setup shesh koro</h3>
@@ -55,7 +55,7 @@ th{color:var(--mu);background:#11141b}.mu{color:var(--mu)}#save{position:sticky;
 <script src="config.js"></script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,collection,getDocs,query,orderBy,limit} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 // Firebase config: from config.js, or (first run) pasted into the setup screen and kept in this browser.
@@ -67,7 +67,7 @@ const OWNER=SC.ownerUid||'';
 const $=id=>document.getElementById(id);
 const toast=m=>{const e=$('msg');e.textContent=m;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)};
 const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
-const put=(o,p,v)=>{const k=p.split('.'),l=k.pop();k.reduce((a,x)=>{if(!a[x]||typeof a[x]!=='object')a[x]={};return a[x]},o)[l]=v};
+const put=(o,p,v)=>{const k=p.split('.'),l=k.pop();k.reduce((a,x)=>a[x],o)[l]=v};
 const isObjArr=a=>Array.isArray(a)&&a.length&&typeof a[0]==='object';
 const merge=(a,b)=>{if(b==null)return a;if(isObjArr(a))return a.map((x,i)=>merge(x,b[i]));if(Array.isArray(a))return Array.isArray(b)?b:a;
   if(a&&typeof a==='object')return Object.fromEntries(Object.entries(a).map(([k,v])=>[k,merge(v,b[k])]));return b};
@@ -77,8 +77,8 @@ const h=(t,props,...kids)=>{const e=document.createElement(t);Object.assign(e,pr
 async function baseData(){
   const html=await (await fetch('index.html',{cache:'no-store'})).text();
   const d=new DOMParser().parseFromString(html,'text/html'),tx=id=>(d.getElementById(id)?.textContent||'').trim();
-  const cfgSrc=(html.match(/<script type="module">\s*import[\s\S]*?<\/script>/)?.[0]||'');
-  const c=k=>(cfgSrc.match(new RegExp('\\b'+k+":\\s*'([^']*)'"))||[])[1]||'';
+  const cfg=html.slice(html.indexOf('const CONFIG'),html.indexOf('const $ ='));
+  const c=k=>(cfg.match(new RegExp('\\b'+k+":\\s*'([^']*)'"))||[])[1]||'';
   return {name:tx('heroName'),subtitle:tx('heroSubtitle'),location:tx('heroLocation'),bio:tx('aboutBioText'),photo:'',
     email:c('email'),github:c('github'),linkedin:c('linkedin'),facebook:c('facebook'),instagram:c('instagram'),x:c('x'),whatsapp:c('whatsapp'),youtube:c('youtube'),
     stats:[1,2,3].map(i=>({num:tx('stat'+i+'Num'),unit:tx('stat'+i+'Unit'),label:tx('stat'+i+'Label')})),
@@ -102,17 +102,14 @@ if(!FBC){$('setup').classList.remove('hide');
   $('cfgsave').onclick=()=>{const t=$('cfgin').value,g=k=>(t.match(new RegExp('\\b'+k+'\\s*[:=]\\s*["\']([^"\']+)["\']'))||[])[1],f={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),appId:g('appId')};
     if(!f.apiKey||!f.projectId){$('cfgerr').textContent='apiKey ar projectId dorkar. Pura firebaseConfig paste koro.';$('cfgerr').classList.remove('hide');return}
     f.authDomain=f.authDomain||f.projectId+'.firebaseapp.com';f.appId=f.appId||'';
-    try{localStorage.setItem('adminFb',JSON.stringify(f))}catch(e){console.error(e)}location.reload()}}
+    try{localStorage.setItem('adminFb',JSON.stringify(f))}catch(e){}location.reload()}}
 else{
   const app=initializeApp(FBC),auth=getAuth(app),db=getFirestore(app);
   let BASE,DATA,built=false,visits=[];
 
   const fill=()=>document.querySelectorAll('[data-p]').forEach(el=>{const v=get(DATA,el.dataset.p);el.value=Array.isArray(v)?v.join(', '):(v||'')});
   const collect=()=>{const d=JSON.parse(JSON.stringify(DATA));
-    document.querySelectorAll('[data-p]').forEach(el=>{
-      if(el.dataset.k==='list')put(d,el.dataset.p,el.value.split(',').map(x=>x.trim()).filter(Boolean));
-      else put(d,el.dataset.p,el.value.trim());
-    });
+    document.querySelectorAll('[data-p]').forEach(el=>put(d,el.dataset.p,el.dataset.k==='list'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value.trim()));
     if(!d.name)d.name=BASE.name;return d};
   const compress=(file,max=480)=>new Promise((res,rej)=>{const img=new Image();
     img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
@@ -143,7 +140,7 @@ else{
     try{const snap=await getDocs(query(collection(db,'visits'),orderBy('t','desc'),limit(500)));
       visits=snap.docs.map(d=>{const r=d.data();r.t=new Date(r.t);return r});
       $('vnote').textContent='Latest '+visits.length+' visits (location = approximate, from IP).';renderVisits()}
-    catch(e){console.error(e);$('vnote').textContent='Could not load visits. Check Firestore rules and ownerUid.'}
+    catch(e){$('vnote').textContent='Could not load visits. Check Firestore rules and ownerUid.'}
   }
 
   function build(){
@@ -163,20 +160,20 @@ else{
       b.onclick=()=>{els.forEach(([x,y])=>{const on=x===b;y.classList.toggle('hide',!on);x.classList.toggle('on',on)});$('save').classList.toggle('hide',!fields);if(!fields){$('vr').onclick=loadVisits;$('vq').oninput=renderVisits;loadVisits()}};
       tabs.append(b);panes.append(p)});
     els[0][0].click();
-    $('phin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{DATA.photo=await compress(f);$('ph').src=DATA.photo;toast('Photo ready. Save changes press koro.')}catch(x){console.error(x);toast('Image porte parlam na.')}};
+    $('phin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{DATA.photo=await compress(f);$('ph').src=DATA.photo;toast('Photo ready. Save changes press koro.')}catch(x){toast('Image porte parlam na.')}};
     built=true;
   }
 
   $('in').onclick=async()=>{$('err').classList.add('hide');
-    try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value);$('pw').value=''}
-    catch(e){console.error(e);$('err').textContent='Sign-in failed. Email/password check koro.';$('err').classList.remove('hide')}};
+    try{await signInWithPopup(auth,new GoogleAuthProvider())}
+    catch(e){$('err').textContent='Sign-in failed: '+(e.code||e.message);$('err').classList.remove('hide')}};
   $('out').onclick=()=>signOut(auth);
   $('sv').onclick=async()=>{const d=collect(),json=JSON.stringify(d);
     if(json.length>900000)return toast('Data onek boro. Choto photo dao.');
     try{await setDoc(doc(db,'site','portfolio'),{json,updatedAt:Date.now()});DATA=d;toast('Saved. Site-e live hoye geche.')}
-    catch(e){console.error(e);toast('Save failed. Firebase limits or connection check koro.')}};
+    catch(e){toast('Save failed. Firestore rules ar ownerUid check koro.')}};
   $('rst').onclick=async()=>{if(!confirm('Sob kichu default-e fire jabe. Sure?'))return;
-    try{await setDoc(doc(db,'site','portfolio'),{json:'{}',updatedAt:Date.now()});DATA=BASE;fill();$('ph').src='';toast('Reset hoyeche.')}catch(e){console.error(e);toast('Reset failed.')}};
+    try{await setDoc(doc(db,'site','portfolio'),{json:'{}',updatedAt:Date.now()});DATA=BASE;fill();$('ph').src='';toast('Reset hoyeche.')}catch(e){toast('Reset failed.')}};
   $('exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(collect(),null,2)],{type:'application/json'})),download:'portfolio-backup.json'});a.click();URL.revokeObjectURL(a.href)};
 
   onAuthStateChanged(auth,async u=>{
@@ -191,9 +188,9 @@ else{
       $('finish').classList.remove('hide');copyBtns()}
     if(!built){
       try{BASE=await baseData();let remote={};
-        try{const s=await getDoc(doc(db,'site','portfolio'));if(s.exists())remote=JSON.parse(s.data().json||'{}')}catch(e){console.error(e)}
+        try{const s=await getDoc(doc(db,'site','portfolio'));if(s.exists())remote=JSON.parse(s.data().json||'{}')}catch(e){}
         DATA=merge(BASE,remote);build();fill();$('ph').src=DATA.photo||''}
-      catch(e){console.error(e);toast('Load failed. Site host kora ache to?')}
+      catch(e){toast('Load failed. Site host kora ache to?')}
     }
   });
 }
