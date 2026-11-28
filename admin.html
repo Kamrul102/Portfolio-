@@ -26,15 +26,17 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}th,td{t
 th{color:var(--mu);background:#11141b}.mu{color:var(--mu)}#save{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 0;background:var(--bg)}
 #msg{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ac);color:#fff;padding:9px 16px;border-radius:10px;font-weight:600;opacity:0;transition:.25s;pointer-events:none}#msg.on{opacity:1}
 #left{min-width:0}#pvwrap{display:none;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000}
-#pvwrap iframe{width:100%;height:100%;border:0;background:#fff}
+#pvwrap{position:relative}#pvwrap iframe{width:100%;height:100%;border:0;background:transparent}
 @media(min-width:1000px){main{max-width:1500px}#app{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:18px;align-items:start}#app #finish{grid-column:1/-1}
  #pvwrap{display:block;position:sticky;top:66px;height:calc(100vh - 84px)}#app.nopv{display:block}#app.nopv #pvwrap{display:none}#pvt{display:none!important}}
 @media(max-width:999px){#pvwrap.open{display:block;position:fixed;inset:56px 0 0 0;z-index:6;border-radius:0}}
+#alert{background:#2a1215;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 16px;margin-bottom:14px}#alert.ok{background:#10241c;border-color:#166534;color:#bbf7d0}#alert div{margin:3px 0}
 </style>
 </head>
 <body>
-<header><h1>Admin Studio</h1><div style="display:flex;gap:8px"><a href="index.html" target="_blank"><button>View site</button></a><button id="pvt" class="hide">Preview</button><button id="rsetup" class="hide">Change Firebase config</button><button id="out" class="hide">Sign out</button></div></header>
+<header><h1>Admin Studio</h1><div style="display:flex;gap:8px"><a href="index.html" target="_blank"><button>View site</button></a><button id="setupbtn" class="hide">Keys / Setup</button><button id="pvt" class="hide">Preview</button><button id="rsetup" class="hide">Change Firebase config</button><button id="out" class="hide">Sign out</button></div></header>
 <main>
+  <div id="alert" class="hide"></div>
   <div id="setup" class="card hide" style="max-width:640px;margin:30px auto">
     <h3 style="margin-top:0">Admin setup (ek bar-i)</h3>
     <ol class="mu" style="padding-left:18px"><li>console.firebase.google.com-e project banao, Web app add koro.</li><li>Authentication &rarr; Sign-in method &rarr; Google on koro.</li><li>Firestore Database create koro.</li><li>Project settings &rarr; Your apps theke <code>firebaseConfig</code> copy kore niche paste koro.</li></ol>
@@ -48,17 +50,22 @@ th{color:var(--mu);background:#11141b}.mu{color:var(--mu)}#save{position:sticky;
   </div>
   <div id="app" class="hide">
     <div id="finish" class="card hide" style="margin-bottom:14px"><h3 style="margin-top:0">Setup shesh koro</h3>
-      <p class="mu">1) Eta <b>config.js</b> file-e boshao ar repo-te commit koro. Tahole public site-e visitor log ar live content cholbe.</p>
-      <textarea id="cfgjs" rows="6" readonly></textarea><p><button data-copy="cfgjs">Copy</button></p>
+      <p class="mu">1) <b>Download config.js</b> click kore file ta nao, GitHub repo-te purono <b>config.js</b> er jaygay upload/replace kore commit koro. Tahole public site-e visitor log ar live content cholbe.</p>
+      <textarea id="cfgjs" rows="6" readonly></textarea><p><button data-copy="cfgjs">Copy</button> <button id="dlcfg">Download config.js</button></p>
       <p class="mu">2) Firebase Console &rarr; Firestore &rarr; Rules-e eta paste kore Publish koro (tomar Gmail boshano ache).</p>
       <textarea id="rules" rows="14" readonly></textarea><p><button data-copy="rules">Copy</button></p></div>
     <div id="left"><div id="tabs"></div><div id="panes"></div>
     <div id="save"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="margin:0;display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--tx)"><input id="auto" type="checkbox" style="width:auto" checked> Auto-save</label><span id="stat" class="mu"></span></div><div style="display:flex;gap:8px"><button id="exp">Export</button><button id="rst">Reset</button><button id="sv" class="pri">Save now</button></div></div></div>
-    <div id="pvwrap"><iframe id="pv" title="Live preview"></iframe></div>
+    <div id="pvwrap"><div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--mu)">Preview load hocche...<br>Sada thakle upore "View site" click kore dekho.</div><iframe id="pv" title="Live preview" style="position:relative;z-index:1"></iframe></div>
   </div>
 </main>
 <div id="msg"></div>
 <script src="config.js"></script>
+<script>
+function adminAlert(m,ok){var a=document.getElementById('alert');if(!a)return;if(ok===1){a.innerHTML='';a.className='ok'}else{a.className=''}var p=document.createElement('div');p.textContent=m;a.appendChild(p)}
+window.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='SCRIPT'){adminAlert('Script load hoyni: '+(t.src||'')+' (internet/ad-blocker check koro)')}else if(e.message){adminAlert('JavaScript error: '+e.message)}},true);
+window.addEventListener('unhandledrejection',function(e){adminAlert('Error: '+((e.reason&&(e.reason.message||e.reason.code))||e.reason))});
+</script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
@@ -96,7 +103,6 @@ async function baseData(){
 
 const proj=i=>[[null,'Project '+(i+1),'head'],['projects.'+i+'.title','Title'],['projects.'+i+'.tag','Tag (chhoto label)'],['projects.'+i+'.desc','Description','area'],['projects.'+i+'.tech','Tech (comma diye alada koro)','list']];
 const TABS=[
- ['Visitors',null,''],
  ['Home',[['name','Tomar naam'],['subtitle','Role / title (naam-er niche)'],['location','Location'],
    [null,'Home-er 3ta number box','head'],...[0,1,2].flatMap(i=>[['stats.'+i+'.num','Box '+(i+1)+': number'],['stats.'+i+'.unit','Box '+(i+1)+': unit'],['stats.'+i+'.label','Box '+(i+1)+': label']])],
    'Site-er prothom section: photo, naam, title ar number box.'],
@@ -108,7 +114,8 @@ const TABS=[
  ['Research',[['res.title','Research title','area'],['res.year','Status / year'],['res.summary','Research summary','area']],'Research section.'],
  ['Certificates','certs','Certificate-er photo upload kore add koro. Site-er Certificates section-e dekhabe. (PDF hole screenshot/photo nao.)'],
  ['Contact',[['email','Email (Contact + CV-te dekhay)'],['whatsapp','WhatsApp link (https://wa.me/number)'],['github','GitHub URL'],['linkedin','LinkedIn URL'],['facebook','Facebook URL'],['instagram','Instagram URL'],['x','X (Twitter) URL'],['youtube','YouTube URL']],
-   'Contact section ar social icon. Khali rakhle oi icon lukano thake. Visitor-er message tomar Gmail-e ashe. Location Home tab theke change hoy.']
+   'Contact section ar social icon. Khali rakhle oi icon lukano thake. Visitor-er message tomar Gmail-e ashe. Location Home tab theke change hoy.'],
+ ['Visitors',null,'']
 ];
 
 
@@ -245,21 +252,34 @@ else{
     try{await setDoc(doc(db,'site','portfolio'),{json:'{}',updatedAt:Date.now()});DATA=BASE;fill();$('ph').src='';pvSend();toast('Reset hoyeche.')}catch(e){toast('Reset failed.')}};
   $('exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(collect(),null,2)],{type:'application/json'})),download:'portfolio-backup.json'});a.click();URL.revokeObjectURL(a.href)};
 
+  async function diagnose(u){
+    const bad=[],perm=e=>/permission/i.test((e&&e.code)||'')||/permission/i.test((e&&e.message)||'');
+    try{await getDoc(doc(db,'site','portfolio'))}catch(e){bad.push(perm(e)?'Firestore READ block: Rules publish hoyni ba bhul. Firebase > Firestore Database > Rules e rules paste kore Publish koro.':'Firestore connect hoyni ('+((e&&e.code)||e.message)+'): Firestore Database create kora ache to? firebaseConfig sothik to?')}
+    try{await setDoc(doc(db,'site','_check'),{t:Date.now()})}catch(e){bad.push(perm(e)?'Firestore WRITE block: Rules-e tomar Gmail ('+u.email+') thik ache kina dekho, tarpor Publish koro. Save kaj korbe na.':'Firestore write hoyni ('+((e&&e.code)||e.message)+')')}
+    try{const r=await fetch('https://firestore.googleapis.com/v1/projects/'+FBC.projectId+'/databases/(default)/documents/site/portfolio?key='+FBC.apiKey);
+      if(r.status===400||r.status===401)bad.push('apiKey ba projectId bhul. config.js-e firebaseConfig abar check koro.');
+      else if(r.status===403)bad.push('Public site data porte parche na: Rules-e site-er jonno "allow read: if true;" thakte hobe, ar Publish korte hobe.')}catch(e){}
+    if(bad.length){bad.forEach(m=>adminAlert(m))}
+    else{adminAlert('Setup check OK \u2713 (Firestore read/write kaj korche)',1);setTimeout(()=>{$('alert').classList.add('hide')},4000)}
+  }
   onAuthStateChanged(auth,async u=>{
     const ok=u&&(OWNER_EMAIL?(u.email||'').toLowerCase()===OWNER_EMAIL:(!OWNER||u.uid===OWNER));
     if(u&&!ok){await signOut(auth);$('err').textContent='Ei account allowed na.';$('err').classList.remove('hide')}
     $('login').classList.toggle('hide',!!ok);$('app').classList.toggle('hide',!ok);$('out').classList.toggle('hide',!ok);
     if(!ok)return;
     if(!FILE_OK){$('rsetup').classList.remove('hide');$('rsetup').onclick=()=>{localStorage.removeItem('adminFb');location.reload()}}
-    if(!FILE_OK||!(OWNER||OWNER_EMAIL)){
+    {
       $('cfgjs').value="window.SITE_CONFIG = {\n  firebase: "+JSON.stringify(FBC)+",\n  ownerEmail: '"+u.email+"'\n};\n";
       $('rules').value="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /site/{id} {\n      allow read: if true;\n      allow write: if request.auth != null && request.auth.token.email == '"+u.email+"' && request.auth.token.email_verified == true;\n    }\n    match /visits/{id} {\n      allow create: if true;\n      allow read: if request.auth != null && request.auth.token.email == '"+u.email+"' && request.auth.token.email_verified == true;\n    }\n  }\n}\n";
-      $('finish').classList.remove('hide');copyBtns()}
+      if(!FILE_OK||!(OWNER||OWNER_EMAIL))$('finish').classList.remove('hide');copyBtns();
+      $('setupbtn').classList.remove('hide');$('setupbtn').onclick=()=>$('finish').classList.toggle('hide');
+      $('dlcfg').onclick=()=>{const x=h('a',{href:URL.createObjectURL(new Blob([$('cfgjs').value],{type:'text/javascript'})),download:'config.js'});x.click();URL.revokeObjectURL(x.href)}}
     if(!built){
+      diagnose(u);
       try{BASE=await baseData();let remote={};
         try{const s=await getDoc(doc(db,'site','portfolio'));if(s.exists())remote=JSON.parse(s.data().json||'{}')}catch(e){}
         DATA=merge(BASE,remote);build();fill();$('ph').src=DATA.photo||''}
-      catch(e){toast('Load failed. Site host kora ache to?')}
+      catch(e){adminAlert('Panel load hoyni: '+(e&&e.message||e)+' | index.html GitHub-e upload kora ache to? Page Ctrl+F5 koro.')}
     }
   });
 }
