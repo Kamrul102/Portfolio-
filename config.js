@@ -1,4 +1,10 @@
-window.SITE_CONFIG = {
-  firebase: {"apiKey":"AIzaSyB3iNh4UX2Eulj3C3HLE8Yhkd163VG2uWY","authDomain":"personal-portfolio-8899e.firebaseapp.com","projectId":"personal-portfolio-8899e","appId":"1:700061866197:web:e18daed63baab869fbaa5c"},
-  ownerEmail: 'kamrul.hassan0244@gmail.com'
-};
+ const firebaseConfig = {
+    apiKey: "AIzaSyAn394r8060z1Xm_yuWFQrUadCd02jl4_Y",
+    authDomain: "personal-portfolio-62fc4.firebaseapp.com",
+    databaseURL: "https://personal-portfolio-62fc4-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "personal-portfolio-62fc4",
+    storageBucket: "personal-portfolio-62fc4.firebasestorage.app",
+    messagingSenderId: "1031800010494",
+    appId: "1:1031800010494:web:750b75e2d5ac8e504457af",
+    measurementId: "G-9B2ZGPWLZ5"
+  };
