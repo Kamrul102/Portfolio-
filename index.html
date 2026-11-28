@@ -215,6 +215,15 @@
       .no-print { display: none !important; }
     }
   </style>
+<style>
+.cert-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
+.cert-card{overflow:hidden;display:flex;flex-direction:column}
+.cert-th{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;background:rgba(0,0,0,.25);border:0;cursor:zoom-in;color:inherit;font:12px monospace;padding:0}
+.cert-th img{width:100%;height:100%;object-fit:cover}
+.cert-body{padding:18px 20px;display:flex;flex-direction:column;gap:6px}
+#certBox{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+#certBox.on{display:flex}#certBox img{max-width:100%;max-height:92vh;border-radius:12px}
+</style>
 </head>
 <body class="antialiased selection:bg-[#E86F2C] selection:text-white relative">
 
@@ -245,6 +254,7 @@
         <a href="#skills" data-nav="skills" class="nav-link-item px-3.5 py-1.5 rounded-full text-[#9DB0A8] hover:text-white">Skills</a>
         <a href="#education" data-nav="education" class="nav-link-item px-3.5 py-1.5 rounded-full text-[#9DB0A8] hover:text-white">Education</a>
         <a href="#research" data-nav="research" class="nav-link-item px-3.5 py-1.5 rounded-full text-[#9DB0A8] hover:text-white">Research</a>
+        <a href="#certificates" data-nav="certificates" class="nav-link-item px-3.5 py-1.5 rounded-full text-[#9DB0A8] hover:text-white">Certificates</a>
         <a href="#contact" data-nav="contact" class="nav-link-item px-3.5 py-1.5 rounded-full text-[#9DB0A8] hover:text-white">Contact</a>
       </nav>
 
@@ -281,6 +291,7 @@
       <a href="#skills" class="mobile-nav-link block py-2 text-[14px] font-bold text-[#C7D5CF]">Skills</a>
       <a href="#education" class="mobile-nav-link block py-2 text-[14px] font-bold text-[#C7D5CF]">Education</a>
       <a href="#research" class="mobile-nav-link block py-2 text-[14px] font-bold text-[#C7D5CF]">Research</a>
+      <a href="#certificates" class="mobile-nav-link block py-2 text-[14px] font-bold text-[#C7D5CF]">Certificates</a>
       <a href="#contact" class="mobile-nav-link block py-2 text-[14px] font-bold text-[#C7D5CF]">Contact</a>
     </div>
   </header>
@@ -750,6 +761,20 @@
     </section>
 
     <!-- =========================================================
+         6b. CERTIFICATES SECTION (managed from admin.html)
+    ========================================================== -->
+    <section id="certificates" class="scroll-mt-28 py-20 border-t border-subtle">
+      <div class="text-left max-w-2xl mb-14">
+        <span class="text-xs font-mono uppercase tracking-widest accent-emerald-text font-semibold">Credentials</span>
+        <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-main mt-2">Certificates</h2>
+        <div class="w-12 h-1 bg-[#E86F2C] mt-4 rounded-full"></div>
+      </div>
+      <p id="certEmpty" class="text-sm text-muted">Certificates will appear here soon.</p>
+      <div id="certGrid" class="cert-grid"></div>
+    </section>
+    <div id="certBox"><img id="certBoxImg" alt="Certificate"></div>
+
+    <!-- =========================================================
          7. CONTACT SECTION
     ========================================================== -->
     <section id="contact" class="scroll-mt-28 py-24 border-t border-subtle">
@@ -1090,7 +1115,7 @@
   };
 
   // Smooth Liquid Glass Pill Navigation
-    const navSections = ['home', 'about', 'projects', 'skills', 'education', 'research', 'contact'];
+    const navSections = ['home', 'about', 'projects', 'skills', 'education', 'research', 'certificates', 'contact'];
     const desktopNavBar = document.getElementById('desktopNavBar');
     const navGlassPill = document.getElementById('navGlassPill');
     const navItems = Array.from(document.querySelectorAll('.nav-link-item'));
@@ -1483,8 +1508,62 @@
     s('researchTitle', d.res.title); s('researchYear', d.res.year); s('researchSummary', d.res.summary);
     hero.src = d.photo || PHOTO0; $('cvPortraitImg').src = hero.src;
   }
+  // ===== Certificates: stored in Firestore as site/cert_*; images load lazily =====
+  const certOpen = (src) => { $('certBoxImg').src = src; $('certBox').classList.add('on'); };
+  $('certBox').addEventListener('click', () => $('certBox').classList.remove('on'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('certBox').classList.remove('on'); });
+  const certCard = c => {
+    const card = document.createElement('div'); card.className = 'surface-card rounded-2xl cert-card';
+    const th = document.createElement('button'); th.type = 'button'; th.className = 'cert-th'; th.textContent = 'Loading…'; th.dataset.cert = c.id;
+    const body = document.createElement('div'); body.className = 'cert-body';
+    const h = document.createElement('h3'); h.className = 'font-heading text-base font-bold text-main leading-snug'; h.textContent = c.title || '';
+    const m = document.createElement('p'); m.className = 'text-xs font-mono text-muted'; m.textContent = [c.issuer, c.date].filter(Boolean).join(' • ');
+    body.append(h, m);
+    if (/^https?:\/\//i.test(c.link || '')) {
+      const a = document.createElement('a'); a.href = c.link; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'text-xs font-semibold accent-orange-text hover:underline'; a.style.paddingTop = '6px'; a.textContent = 'Verify credential \u2197'; body.append(a);
+    }
+    card.append(th, body); return card;
+  };
+  async function certLoadImg(th) {
+    if (th.dataset.done) return; th.dataset.done = '1';
+    try {
+      const r = await fetch(REST + 'site/' + th.dataset.cert + '?mask.fieldPaths=img&key=' + FB.apiKey);
+      const src = r.ok ? ((await r.json()).fields.img || {}).stringValue : '';
+      if (src && src.startsWith('data:image/')) {
+        const im = document.createElement('img'); im.src = src; im.alt = 'Certificate'; im.loading = 'lazy';
+        th.replaceChildren(im); th.onclick = () => certOpen(src);
+      } else th.textContent = 'No image';
+    } catch (e) { th.textContent = 'No image'; }
+  }
+  async function loadCerts() {
+    const grid = $('certGrid'); if (!grid) return;
+    try {
+      const r = await fetch(REST + 'site?pageSize=200&mask.fieldPaths=meta&key=' + FB.apiKey);
+      if (!r.ok) return;
+      const j = await r.json();
+      const list = (j.documents || []).filter(d => /\/cert_[^\/]+$/.test(d.name) && d.fields && d.fields.meta)
+        .map(d => { try { return Object.assign(JSON.parse(d.fields.meta.stringValue), { id: d.name.split('/').pop() }); } catch (e) { return null; } })
+        .filter(Boolean).sort((a, b) => (b.o || 0) - (a.o || 0));
+      if (!list.length) return;
+      $('certEmpty').style.display = 'none';
+      grid.replaceChildren(...list.map(certCard));
+      const ths = [...grid.querySelectorAll('.cert-th')];
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); certLoadImg(e.target); } }), { rootMargin: '300px' });
+        ths.forEach(t => io.observe(t));
+      } else ths.forEach(certLoadImg);
+    } catch (e) { /* keep placeholder */ }
+  }
+  // Live preview from admin.html (same-origin iframe only)
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.type === 'preview') { try { applyData(merge(BASE, e.data.data)); } catch (_) {} }
+    if (e.data.type === 'goto') { const el = $(e.data.id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }
+  });
   async function loadRemote() {
     if (!FB.apiKey) return;
+    loadCerts();
     try {
       const r = await fetch(REST + 'site/portfolio?key=' + FB.apiKey);
       if (!r.ok) return;
@@ -1516,7 +1595,7 @@
     l.className = 'hover:text-main transition-colors inline-flex items-center gap-1.5';
     l.innerHTML = icon('fa-solid fa-lock', 'text-[10px]') + ' Admin'; foot.appendChild(l);
   }
-  if (FB.apiKey) { loadRemote(); logVisit(); }
+  if (FB.apiKey) { loadRemote(); if (window.self === window.top) logVisit(); }
 
   let saved = 'dark'; try { saved = localStorage.getItem('kamrul_theme') || 'dark'; } catch (e) {}
   setTheme(saved);
