@@ -1,0 +1,124 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: site
+// Document ID: 'portfolio' | 'cert_<id>'
+//   - When ID == 'portfolio':
+//       - json: string (required, 1..950000 chars) - serialized portfolio data
+//   - When ID matches '^cert_.+$':
+//       - img: string (required, <= 950000 chars) - base64 data URL image
+//       - meta: string (required, 1..950000 chars) - serialized certificate metadata
+//
+// Collection: visits
+// Document ID: auto-generated
+// Fields (all required on create, immutable — updates disallowed):
+//   - t: int (required, > 0) - visit timestamp in ms (Firestore REST integerValue)
+//   - tz, dev, br, os, ip, city, region, country, cc, isp, ref, lang:
+//       string (required, <= 160 chars each)
+//   - lat, lon: number (int/float) or null (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email_verified
+        && request.auth.token.email == 'kamrul.hassan0244@gmail.com';
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidSmallString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidNullableNumber(val) {
+      return val == null || val is int || val is float;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidSiteDoc(id, data) {
+      return (
+        id == 'portfolio' &&
+        hasOnlyAllowedFields(['json']) &&
+        hasRequiredFields(['json']) &&
+        data.json is string &&
+        data.json.size() > 0 &&
+        data.json.size() <= 950000
+      ) || (
+        id.matches('^cert_.+$') &&
+        hasOnlyAllowedFields(['img', 'meta']) &&
+        hasRequiredFields(['img', 'meta']) &&
+        data.img is string &&
+        data.img.size() <= 950000 &&
+        data.meta is string &&
+        data.meta.size() > 0 &&
+        data.meta.size() <= 950000
+      );
+    }
+
+    function isValidVisit(data) {
+      let allowedKeys = [
+        't', 'tz', 'dev', 'br', 'os',
+        'ip', 'city', 'region', 'country', 'cc', 'isp',
+        'lat', 'lon', 'ref', 'lang'
+      ];
+      return hasOnlyAllowedFields(allowedKeys) &&
+        hasRequiredFields(allowedKeys) &&
+        data.t is int && data.t > 0 &&
+        isValidSmallString(data.tz, 160) &&
+        isValidSmallString(data.dev, 160) &&
+        isValidSmallString(data.br, 160) &&
+        isValidSmallString(data.os, 160) &&
+        isValidSmallString(data.ip, 160) &&
+        isValidSmallString(data.city, 160) &&
+        isValidSmallString(data.region, 160) &&
+        isValidSmallString(data.country, 160) &&
+        isValidSmallString(data.cc, 160) &&
+        isValidSmallString(data.isp, 160) &&
+        isValidSmallString(data.ref, 160) &&
+        isValidSmallString(data.lang, 160) &&
+        isValidNullableNumber(data.lat) &&
+        isValidNullableNumber(data.lon);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /site/{id} {
+      allow read: if true;
+      allow create, update: if owner() && isValidSiteDoc(id, request.resource.data);
+      allow delete: if owner();
+    }
+
+    match /visits/{id} {
+      allow create: if isValidVisit(request.resource.data);
+      allow read, delete: if owner();
+      allow update: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

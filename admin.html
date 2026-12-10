@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Portfolio Admin</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:16px}
+input,textarea,button{font:inherit;padding:8px;border:1px solid #8886;border-radius:8px;box-sizing:border-box}
+input,textarea{width:100%}button{cursor:pointer}.pri{background:#ea580c;color:#fff;border:0}
+label{display:block;margin:8px 0;font-size:13px;text-transform:capitalize}
+details{border:1px solid #8884;border-radius:10px;padding:10px;margin:10px 0}summary{cursor:pointer;font-weight:600}
+iframe{width:100%;height:80vh;border:1px solid #8884;border-radius:10px}
+#app{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){#app{grid-template-columns:1fr}}
+[hidden]{display:none!important}table{font-size:12px;width:100%;text-align:left}
+</style></head><body>
+<h2>Portfolio Admin</h2>
+<p id="msg">Loading…</p>
+<button id="login" class="pri" hidden>Sign in with Google</button>
+<div id="app" hidden>
+<div>
+  <button id="save" class="pri">Save</button> <button id="out">Sign out</button>
+  <div id="form"></div>
+  <details><summary>Certificates</summary>
+    <label>Title<input id="cT"></label><label>Issuer<input id="cI"></label><label>Date<input id="cD"></label><label>Verify link<input id="cL"></label>
+    <label>Image<input id="cF" type="file" accept="image/*"></label><button id="cAdd">Add certificate</button><div id="certs"></div></details>
+  <details><summary>Visitors (last 100)</summary><div style="overflow:auto"><table id="vis"></table></div></details>
+</div>
+<iframe id="pv" src="index.html"></iframe>
+</div>
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t, C=window.SITE_CONFIG;
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+let db,data;
+const preview=()=>{try{$('pv').contentWindow.postMessage({type:'preview',data},location.origin)}catch(_){}};
+$('pv').onload=()=>data&&preview();
+
+async function defaults(){
+  const src=await (await fetch('index.html')).text(), d=new DOMParser().parseFromString(src,'text/html');
+  const t=id=>d.getElementById(id)?.textContent.trim()||'';
+  const link=k=>(src.match(new RegExp("\\b"+k+":\\s*'([^']*)'"))||[])[1]||'';
+  const o={name:t('heroName'),subtitle:t('heroSubtitle'),location:t('heroLocation'),bio:t('aboutBioText'),photo:''};
+  ['email','github','linkedin','facebook','instagram','x','whatsapp','youtube'].forEach(k=>o[k]=link(k));
+  o.stats=[1,2,3].map(i=>({num:t('stat'+i+'Num'),unit:t('stat'+i+'Unit'),label:t('stat'+i+'Label')}));
+  o.projects=[0,1,2,3].map(i=>({tag:t('proj'+i+'Tag'),title:t('proj'+i+'Title'),desc:t('proj'+i+'Desc'),tech:[...(d.getElementById('proj'+i+'Tech')?.children||[])].map(c=>c.textContent.trim()),repo:'',demo:'',image:''}));
+  o.edu={degree:t('eduDegreeTitle'),inst:t('eduInstitution'),years:t('eduYears'),coursework:t('eduCoursework'),expected:'',hscDegree:t('hscDegreeTitle'),hscInst:t('hscInstitution'),hscCoursework:t('hscCoursework')};
+  o.res={title:t('researchTitle'),year:t('researchYear'),summary:t('researchSummary'),supervisor:'',paperUrl:''};
+  return o;
+}
+function field(box,obj,k,name){
+  const v=obj[k], list=Array.isArray(v), l=el('label',name||k);
+  const i=el(['bio','desc','summary','coursework','hscCoursework'].includes(k)?'textarea':'input');
+  i.value=list?v.join(', '):v;
+  i.oninput=()=>{obj[k]=list?i.value.split(',').map(s=>s.trim()).filter(Boolean):i.value;preview()};
+  l.append(i);box.append(l);
+}
+function group(title,items){
+  const g=el('details');g.append(el('summary',title));
+  items.forEach(([o,p])=>Object.keys(o).forEach(k=>field(g,o,k,p+k)));$('form').append(g);return g;
+}
+const shrink=file=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
+  const s=Math.min(1,1200/Math.max(im.width,im.height)),c=el('canvas');c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
+  const u=c.toDataURL('image/jpeg',.8);u.length<900000?ok(u):no(Error('Image too large'))};
+  im.onerror=()=>{URL.revokeObjectURL(im.src);no(Error('Bad image'))};im.src=URL.createObjectURL(file)});
+
+function build(){
+  $('form').replaceChildren();
+  const top=group('Profile & links',[]);
+  ['name','subtitle','location','bio','email','github','linkedin','facebook','instagram','x','whatsapp','youtube'].forEach(k=>field(top,data,k));
+  const ph=el('label','Photo'),f=el('input');f.type='file';f.accept='image/*';
+  f.onchange=async()=>{try{if(!f.files[0])return;data.photo=await shrink(f.files[0]);preview()}catch(e){say(e.message)}};ph.append(f);top.append(ph);
+  group('Stats',data.stats.map((s,i)=>[s,(i+1)+' ']));
+  data.projects.forEach((p,i)=>group('Project '+(i+1),[[p,'']]));
+  group('Education',[[data.edu,'']]);group('Research',[[data.res,'']]);
+}
+async function loadCerts(){
+  const q=await db.collection('site').orderBy(firebase.firestore.FieldPath.documentId()).startAt('cert_').endAt('cert_\uf8ff').get();
+  $('certs').replaceChildren();
+  q.docs.forEach(d=>{
+    let title=d.id;try{title=JSON.parse(d.data().meta).title||d.id}catch(_){}
+    const b=el('button','Delete: '+title);
+    b.onclick=async()=>{if(b.dataset.sure){await d.ref.delete();loadCerts()}else{b.dataset.sure=1;b.textContent='Click again to delete'}};
+    $('certs').append(el('br'),b)});
+}
+async function loadVisits(){
+  const q=await db.collection('visits').orderBy('t','desc').limit(100).get();
+  $('vis').replaceChildren(...q.docs.map(d=>{const v=d.data(),r=el('tr');
+    [new Date(v.t).toLocaleString(),v.city,v.country,v.dev,v.br,v.os].forEach(x=>r.append(el('td',x||'-')));return r}));
+}
+async function start(){
+  data=await defaults();
+  const s=await db.doc('site/portfolio').get();
+  if(s.exists){const merge=(a,b)=>b===undefined||b===null?a:Array.isArray(a)?(typeof a[0]==='object'?a.map((x,i)=>merge(x,Array.isArray(b)?b[i]:undefined)):(Array.isArray(b)?b:a)):a&&typeof a==='object'?Object.fromEntries(Object.keys(a).map(k=>[k,merge(a[k],b[k])])):b;
+    data=merge(data,JSON.parse(s.data().json))}
+  build();$('app').hidden=false;preview();
+  await loadCerts();await loadVisits();
+}
+if(location.protocol==='file:') say('admin.html localhost ba GitHub Pages (http/https) diye open koro; file:// e kaaj korbe na.');
+else if(!C?.firebase?.apiKey||!C?.firebase?.projectId||!C?.firebase?.authDomain) say('config.js e Firebase config boshao, tarpor reload koro.');
+else if(!window.firebase) say('Firebase load hoyni. Internet check koro.');
+else{
+  firebase.initializeApp(C.firebase);db=firebase.firestore();const auth=firebase.auth();
+  $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>say(e.message));
+  $('out').onclick=()=>auth.signOut();
+  auth.onAuthStateChanged(u=>{
+    const ok=u&&u.email===C.ownerEmail&&u.emailVerified;
+    $('login').hidden=!!ok;$('app').hidden=true;
+    if(ok){say('Signed in: '+u.email);start().catch(e=>say(e.message))}
+    else{say(u?(u.emailVerified?'Ei account er access nai.':'Email verified noy.'):'Owner Gmail diye sign in koro.');if(u)auth.signOut()}
+  });
+  $('save').onclick=async()=>{const btn=$('save');btn.disabled=true;try{await db.doc('site/portfolio').set({json:JSON.stringify(data)});say('Saved ✓')}catch(e){say(e.message)}finally{btn.disabled=false}};
+  $('cAdd').onclick=async()=>{const btn=$('cAdd');try{
+    if(!$('cT').value.trim()||!$('cF').files[0])return say('Title ar image dao.');
+    const link=$('cL').value.trim();
+    if(link&&!/^https?:\/\//i.test(link))return say('Verify link http:// ba https:// diye shuru hote hobe.');
+    btn.disabled=true;
+    const img=await shrink($('cF').files[0]);
+    await db.doc('site/cert_'+Date.now()).set({img,meta:JSON.stringify({title:$('cT').value.trim(),issuer:$('cI').value.trim(),date:$('cD').value.trim(),link,o:Date.now()})});
+    ['cT','cI','cD','cL','cF'].forEach(id=>$(id).value='');
+    say('Certificate added ✓');await loadCerts()}catch(e){say(e.message)}finally{btn.disabled=false}};
+}
+</script></body></html>
